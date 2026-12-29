@@ -62,6 +62,14 @@ async function loadListing(query = '') {
   return products;
 }
 
+// Alle Mengen auf einmal aus der Produktliste (wenige Seitenaufrufe statt einer Abfrage je Reifen)
+export async function loadAllStocks() {
+  const products = await loadListing();
+  if (!products.length) throw new Error('Keine Reifen gefunden – hat sich der Aufbau der Webseite geändert?');
+  const checkedAt = new Date().toISOString();
+  return { checkedAt, stocks: Object.fromEntries(products.map(product => [product.url, { ...product.stock, checkedAt }])) };
+}
+
 // Hersteller kommen aus dem Hersteller-Filter des Shops, nicht aus dem Titel
 function parseManufacturers(page) {
   const facet = page.slice(page.indexOf('facet--manufacturer'));

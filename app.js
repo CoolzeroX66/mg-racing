@@ -19,7 +19,9 @@ const testDriverNames = new Set(demoDrivers.flatMap(driver => {
 const emptyRaceData = () => ({ renntag: null, drivers: [], races: demoRaces, schedule: [], dashboardDrivers: [], importiert: false, imports: { vorlauf: null, finale: null, zeitplan: null }, clock: { testMode: false, testTime: '09:00' }, alarmSettings: { greaseLeadSeconds: 1200, extraEnabled: false, extraLeadSeconds: 600, extraText: 'Zusatzalarm', volume: 0.5 } });
 // Reifen-Management gilt renntagsuebergreifend und bleibt beim Zuruecksetzen der Renntag-Daten erhalten
 // (Reifensaetze mit Zaehlern und Einsatz-Protokoll, eigene Hersteller/Modelle, Katalog, Haendler-Bestand, Einstellungen)
-const TYRE_DATA_KEYS = ['tyres', 'customTyreCatalog', 'tyreCatalog', 'tyreStock', 'tyreSettings'];
+const TYRE_DATA_KEYS = ['tyres', 'customTyreCatalog', 'tyreCatalog', 'tyreStock', 'tyreStockAt', 'tyreSettings'];
+// Packliste und Setup-Notizen gelten wie die Reifen renntagsuebergreifend
+const KEEP_KEYS = [...TYRE_DATA_KEYS, 'packList', 'setupNotes', 'lastBackup'];
 const data = stored || emptyRaceData();
 data.imports = data.imports || { vorlauf: null, finale: null, zeitplan: null };
 data.analysisImports = data.analysisImports || {};
@@ -45,6 +47,8 @@ data.myDriverId = data.myDriverId ?? null;
 migrateTyreSets();
 data.nameCorrections = data.nameCorrections || {};
 data.nameIgnored = data.nameIgnored || [];
+data.packList = data.packList || defaultPackList();
+data.setupNotes = data.setupNotes || {};
 data.autoImport = { enabled: false, folderName: '', intervalSeconds: 30, seen: {}, log: [], ...(data.autoImport || {}) };
 data.weatherCache = data.weatherCache || null;
 data.schedule = data.schedule || [];
@@ -54,7 +58,12 @@ data.alarmSettings = { greaseLeadSeconds: 1200, extraEnabled: false, extraLeadSe
 if (data.alarmSettings.extraText === 'Reifen Schmieren 2') data.alarmSettings.extraText = 'Zusatzalarm';
 data.clock.testTimeStartedAt = data.clock.testTimeStartedAt || Date.now();
 data.drivers = data.drivers.filter(driver => !testDriverNames.has(driver.name.toLocaleLowerCase('de-DE')));
-const save = () => localStorage.setItem('mg-race-data', JSON.stringify(data));
+// Vor einem Neuladen mit ausgetauschten Daten gesperrt, damit der alte Stand den neuen nicht ueberschreibt
+let saveLocked = false;
+const save = () => {
+  if (saveLocked) return;
+  try { localStorage.setItem('mg-race-data', JSON.stringify(data)); } catch (error) { toast(`Speichern fehlgeschlagen: ${errorText(error)}`, true); }
+};
 function currentRaceTime() {
   if (data.clock.testMode) {
     const totalSeconds = currentRaceSeconds();
@@ -63,8 +72,17 @@ function currentRaceTime() {
     const seconds = totalSeconds % 60;
     return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
   }
-  return new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  return new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
+// Tage zwischen Renntag und heute: -1 = Renntag ist morgen, 0 = heute oder kein Datum hinterlegt
+function raceDayOffset() {
+  const iso = data.renntag?.dateIso;
+  if (data.clock.testMode || !iso) return 0;
+  const [year, month, day] = iso.split('-').map(Number);
+  const now = new Date();
+  return Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(year, month - 1, day)) / 86400000);
+}
+// Sekunden seit Mitternacht des Renntags; am Vortag negativ, damit Laeufe nicht schon als beendet gelten
 function currentRaceSeconds() {
   if (data.clock.testMode) {
     const [hours, minutes] = data.clock.testTime.split(':').map(Number);
@@ -72,7 +90,7 @@ function currentRaceSeconds() {
     return baseSeconds + Math.floor((Date.now() - data.clock.testTimeStartedAt) / 1000);
   }
   const now = new Date();
-  return now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+  return raceDayOffset() * 86400 + now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
 }
 function formatDriverName(rawName) {
   if (rawName.includes(',')) return rawName.replace(/\s*,\s*/, ', ').replace(/\s+/g, ' ').trim();
@@ -128,6 +146,7 @@ function applyNameCorrections() {
   data.drivers = normalizeDrivers(data.drivers.map(driver => ({ ...driver, name: correctedName(driver.name) })));
   data.dashboardDrivers = [...new Set(selectedNames)].map(name => data.drivers.find(driver => driver.name === name)).filter(Boolean).map(driver => driver.id || String(driver.number)).slice(0, 3);
   Object.values(data.analysisResults).forEach(result => result.drivers.forEach(driver => { driver.name = correctedName(driver.name); }));
+  rematchDrivers();
 }
 let pendingNameFixes = [];
 function renderNameCheck() {
@@ -160,12 +179,11 @@ function mergeImportedDrivers(currentDrivers, importedDrivers) {
 data.drivers = normalizeDrivers(data.drivers);
 data.dashboardDrivers = data.dashboardDrivers.filter(id => data.drivers.some(driver => String(driver.id || driver.number) === String(id))).slice(0, 3);
 save();
-let view = data.renntag ? 'dashboard' : 'start';
+let view = sessionStorage.getItem('mg-goto') || (data.renntag ? 'dashboard' : 'start');
+sessionStorage.removeItem('mg-goto');
+guided = Boolean(sessionStorage.getItem('mg-guided'));
+sessionStorage.removeItem('mg-guided');
 const app = document.querySelector('#app');
-function updateActiveEvent() {
-  const eventName = document.querySelector('#active-event-name');
-  if (eventName) eventName.textContent = data.renntag?.name || 'Kein Renntag';
-}
 const warningHistory = new Set();
 const warningPending = new Set();
 const dismissedWarnings = new Set();
@@ -207,7 +225,8 @@ async function requestWakeLock() {
 }
 document.addEventListener('visibilitychange', requestWakeLock);
 const initials = name => name.split(' ').map(part => part[0]).join('').slice(0, 2);
-const toast = message => { const el = document.querySelector('#toast'); el.textContent = message; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 2800); };
+let toastTimer;
+const toast = (message, important = false) => { const el = document.querySelector('#toast'); el.textContent = message; el.classList.toggle('important', important); el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), important ? 9000 : 4500); };
 // Browser, PDF.js und Netzwerk liefern englische Fehlertexte; fuer die Anzeige werden sie ins Deutsche uebersetzt.
 const errorText = error => {
   const name = error?.name || '';
@@ -226,8 +245,6 @@ const errorText = error => {
   if (name === 'SyntaxError' && /json/i.test(message)) return 'Ungültige Antwort vom Server.';
   return 'Unbekannter Fehler. Bitte erneut versuchen.';
 };
-const statusLabel = status => status === 'live' ? 'Jetzt' : status === 'done' ? 'Erledigt' : 'Geplant';
-const raceRow = race => `<div class="race-row ${race.status === 'done' ? 'race-done' : ''}"><div class="race-time">${race.time}</div><div><div class="race-name">${race.name}</div><span class="race-meta">${race.meta}</span></div><span class="status ${race.status === 'live' ? 'live' : race.status === 'done' ? 'done' : ''}">${statusLabel(race.status)}</span></div>`;
 const scheduleLabel = entry => `${entry.raceType} ${entry.raceNumber}`;
 function scheduleKey(entry) { return entry.originalKey || `${entry.cls}|${entry.group}|${entry.raceType}|${entry.raceNumber}|${entry.start}`; }
 function shiftTime(value, offsetMinutes) {
@@ -257,10 +274,6 @@ function finalPhaseHint(drivers) {
   if (!runs.some(isFinalRun)) return { text: 'Die Finalgruppen sind da, aber der Zeitplan enthält noch keine Finalläufe. Importiere den aktuellen Zeitplan.', type: 'zeitplan', button: 'Zeitplan importieren' };
   return null;
 }
-const phaseHintMarkup = hint => hint ? `<div class="phase-hint"><span>${hint.text}</span><button type="button" class="secondary-button" data-import-type="${hint.type}">${hint.button}</button></div>` : '';
-function clockMinutes() {
-  return Math.floor(currentRaceSeconds() / 60);
-}
 function scheduleMinutes(value) {
   const [hours, minutes] = value.split(':').map(Number);
   return hours * 60 + minutes;
@@ -268,28 +281,13 @@ function scheduleMinutes(value) {
 function scheduleSeconds(value) {
   return scheduleMinutes(value) * 60;
 }
-function countdownText(minutes) {
-  const seconds = Math.max(0, Math.round(minutes * 60));
-  if (seconds <= 0) return 'Jetzt';
-  const hours = Math.floor(seconds / 3600);
-  const restMinutes = Math.floor((seconds % 3600) / 60);
-  const restSeconds = seconds % 60;
-  return `in ${String(hours).padStart(2, '0')}:${String(restMinutes).padStart(2, '0')}:${String(restSeconds).padStart(2, '0')}`;
-}
 function scheduleState(run) {
   const now = currentRaceSeconds();
   const start = scheduleSeconds(run.start);
   const end = scheduleSeconds(run.end);
   if (now >= end) return { className: 'finished', label: 'Erledigt', detail: 'Lauf beendet' };
   if (now >= start) return { className: 'running', label: 'Läuft jetzt', detail: `Ende ${run.end} Uhr` };
-  return { className: 'upcoming', label: countdownText((start - now) / 60), detail: `Start ${run.start} Uhr` };
-}
-function warningForRun(run) {
-  const secondsUntilStart = scheduleSeconds(run.start) - currentRaceSeconds();
-  if (secondsUntilStart > 0 && secondsUntilStart <= 300) return { type: 'technical', text: 'Technische Abnahme', className: 'technical-warning' };
-  if (data.alarmSettings.extraEnabled && secondsUntilStart > 300 && secondsUntilStart <= data.alarmSettings.extraLeadSeconds) return { type: 'extra', text: data.alarmSettings.extraText || 'Zusatzalarm', className: 'extra-warning' };
-  if (secondsUntilStart > 300 && secondsUntilStart <= data.alarmSettings.greaseLeadSeconds) return { type: 'tyres', text: 'Reifen schmieren/Heizen', className: 'tyre-warning' };
-  return null;
+  return { className: 'upcoming', label: 'Geplant', detail: `Start ${run.start} Uhr` };
 }
 function playWarningTone() {
   if (data.alarmSettings.toneMode === 'mp3' && alarmAudioUrl) {
@@ -360,37 +358,6 @@ function triggerWarning(run, warning) {
     return;
   }
   if (playWarningTone()) warningHistory.add(key);
-}
-function dismissWarning(key) {
-  dismissedWarnings.add(key);
-  render();
-}
-function driverQualificationMarkup(driver) {
-  const allRuns = driverSchedule(driver);
-  const runs = allRuns.some(isFinalRun) ? allRuns.filter(isFinalRun) : allRuns;
-  const grouped = runs.reduce((groups, run) => { const key = `${run.cls}|${run.group}`; (groups[key] ||= []).push(run); return groups; }, {});
-  return Object.values(grouped).map(group => { const nextRun = group.find(run => scheduleState(run).className !== 'finished') || group[group.length - 1]; const state = scheduleState(nextRun); return `<div class="driver-class-block"><strong class="driver-class-name">${nextRun.cls} · ${groupLabel(nextRun.group)}</strong><span class="driver-run ${state.className}"><b>${scheduleLabel(nextRun)}</b><span>${state.label}</span></span><small class="driver-run-detail">${state.detail}</small>${tyrePickerMarkup(driver, nextRun)}</div>`; }).join('') || '<small class="driver-run missing">Kein passender Zeitplan</small>';
-}
-function nextDriverRun(drivers) {
-  const runs = drivers.flatMap(driver => driverSchedule(driver).map(run => ({ driver, run }))).filter(item => scheduleState(item.run).className !== 'finished');
-  runs.sort((left, right) => scheduleSeconds(left.run.start) - scheduleSeconds(right.run.start));
-  return runs[0] || null;
-}
-function bind() {
-  document.querySelectorAll('[data-view]').forEach(button => button.onclick = () => { view = button.dataset.view; document.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.view === view)); render(); });
-  const mobileNavigation = document.querySelector('#mobile-navigation');
-  if (mobileNavigation) { mobileNavigation.value = view.startsWith('analysis-') ? 'analysis' : view; mobileNavigation.onchange = event => { view = event.target.value; render(); }; }
-  document.querySelectorAll('[data-import-type]').forEach(button => button.onclick = () => { document.querySelector('#file-input').dataset.importType = button.dataset.importType; document.querySelector('#file-input').click(); });
-  document.querySelectorAll('[data-analysis-import]').forEach(button => button.onclick = () => { document.querySelector('#file-input').dataset.analysisImport = button.dataset.analysisImport; document.querySelector('#file-input').click(); });
-  document.querySelectorAll('[data-driver]').forEach(button => button.onclick = () => toggleDriver(button.dataset.driver));
-  document.querySelectorAll('[data-shift-run]').forEach(button => button.onclick = () => shiftNextRun(button.dataset.shiftRun, Number(button.dataset.shiftMinutes)));
-  document.querySelectorAll('[data-dismiss-warning]').forEach(button => button.onclick = () => dismissWarning(button.dataset.dismissWarning));
-}
-function shiftNextRun(key, minutes) {
-  data.scheduleAdjustments[key] = (data.scheduleAdjustments[key] || 0) + minutes;
-  save();
-  render();
-  toast(`${minutes > 0 ? '+' : ''}${minutes} Minute angepasst.`);
 }
 // Unterstuetzte Formate:
 // - RC-Timing/RCM: "Fronti [PW Cup Fronti] - Qualifikation - Gruppe 1" bzw. "... - Finale B",
@@ -514,7 +481,8 @@ async function extractPdfText(file) {
     });
     Object.keys(lines).sort((a, b) => Number(b) - Number(a)).forEach(y => pages.push(lines[y].sort((a, b) => a.x - b.x).map(item => item.text).join(' ').trim()));
   }
-  return pages.join('\n');
+  // Spitze Klammern entfernen: der Text landet spaeter in der Anzeige und darf dort nicht als HTML gelten
+  return pages.join('\n').replace(/[<>]/g, '');
 }
 const wmoLabel = code => code === 0 ? 'Sonnig' : code <= 2 ? 'Leicht bewölkt' : code === 3 ? 'Bedeckt' : code <= 48 ? 'Nebel' : code <= 55 ? 'Nieselregen' : code <= 67 ? 'Regen' : code <= 77 ? 'Schnee' : code <= 82 ? 'Regenschauer' : code <= 86 ? 'Schneeschauer' : 'Gewitter';
 const wmoCondition = code => code === 0 ? 'sunny' : code <= 2 ? 'partly-cloudy' : code === 3 ? 'cloudy' : code <= 48 ? 'foggy' : code <= 67 ? 'rain' : code <= 77 ? 'snow' : code <= 82 ? 'rain' : code <= 86 ? 'snow' : 'storm';
@@ -527,7 +495,7 @@ function weatherIconUrl(condition, wind) {
 function weatherWidget() {
   const ws = data.weatherSettings;
   if (!ws.enabled) return '';
-  if (!ws.lat) return '<div class="weather-widget weather-widget--setup"><span>⚙ Wetter-Standort in den Einstellungen festlegen</span></div>';
+  if (!ws.lat) return '<div class="weather-widget"><button type="button" class="text-button" data-view="settings">Wetter-Standort festlegen</button></div>';
   if (!data.weatherCache) { fetchWeather(); return '<div class="weather-widget weather-widget--loading"><span>Wetterdaten werden geladen …</span></div>'; }
   const { temp, code, wind, precipNow, precipSoon } = data.weatherCache;
   const condition = wmoCondition(code);
@@ -548,7 +516,7 @@ async function fetchWeather(force = false) {
     const h = new Date().getHours();
     data.weatherCache = { fetchedAt: Date.now(), temp: Math.round(json.current.temperature_2m), code: json.current.weathercode, wind: Math.round(json.current.windspeed_10m), precipNow: json.hourly.precipitation_probability[h] ?? 0, precipSoon: json.hourly.precipitation_probability[h + 1] ?? 0 };
     save();
-    if (view === 'dashboard') dashboard();
+    if (view === 'dashboard') render();
   } catch (_) {}
 }
 async function geocodeLocation(query) {
@@ -557,48 +525,6 @@ async function geocodeLocation(query) {
   if (!json.results?.length) throw new Error('Ort nicht gefunden. Bitte anderen Namen versuchen.');
   const { latitude, longitude, name, admin1, country_code } = json.results[0];
   return { lat: latitude, lon: longitude, locationName: [name, admin1].filter(Boolean).join(', ') };
-}
-function startPage() {
-  app.innerHTML = `<div class="eyebrow">Startseite</div><h1 class="page-title">Neuen Renntag<br>anlegen.</h1><p class="page-intro">Lege zuerst den Renntag an. Danach importierst du auf der zweiten Seite die Gruppeneinteilung aus der Zeitnahme.</p><section class="panel start-panel"><div class="start-icon">01</div><div><h2 class="panel-title">Renntag vorbereiten</h2><p class="page-intro">Importiere Fahrer und Rennklassen erst, wenn der Renntag aktiviert wurde.</p><button class="primary-button" data-action="new-race">+ Neuen Renntag anlegen</button></div></section>`;
-  document.querySelector('[data-action="new-race"]').onclick = () => { data.renntag = { name: 'P&W Cup2026', date: '19. August 2026' }; data.importiert = false; save(); view = 'import'; render(); toast('Renntag angelegt. Jetzt Gruppeneinteilung importieren.'); };
-}
-function importPage() {
-  const importCard = (type, title, description, imported, detail = '') => `<div class="import-box"><div class="import-icon">PDF</div><h3>${title}</h3><p>${description}</p><button class="secondary-button" data-import-type="${type}">PDF-Datei auswählen</button><span class="import-status ${imported ? 'ready' : ''}">${imported ? `Import vorhanden${detail ? ` · ${detail}` : ''}` : 'Noch nicht importiert'}</span></div>`;
-  app.innerHTML = `<div class="eyebrow">${data.renntag.name}</div><h1 class="page-title">PDF-Import</h1><p class="page-intro">Lese die drei PDF-Dokumente getrennt ein. Jeder Import wird lokal für diesen Renntag gespeichert. Nach den Vorläufen importierst du die Gruppeneinteilung Finale. Enthält der Zeitplan noch keine Finalläufe, importierst du ihn erneut. Dabei bleiben die Vorläufe erhalten.</p><div class="import-grid">${importCard('vorlauf', 'Gruppeneinteilung Vorlauf', 'Fahrer, Rennklassen und Gruppen für die Vorläufe.', data.imports.vorlauf)}${importCard('finale', 'Gruppeneinteilung Finale', 'Fahrer, Rennklassen und Gruppen für die Finalläufe.', data.imports.finale)}${importCard('zeitplan', 'Zeitplan', 'Startzeiten und Reihenfolge der Vor- und Finalläufe. Nach den Vorläufen erneut importieren, falls die Finalläufe fehlen.', data.imports.zeitplan, scheduleSummary(data.schedule))}</div><section class="panel"><div class="panel-head"><h2 class="panel-title">Importstatus</h2><span class="panel-note">${data.drivers.length} Fahrer gespeichert · ${[data.imports.vorlauf, data.imports.finale, data.imports.zeitplan].filter(Boolean).length} / 3 Dateien vorhanden</span></div><div class="steps"><div class="step ${data.imports.vorlauf ? 'done' : 'active'}">1 <span>Gruppeneinteilung Vorlauf</span></div><div class="step ${data.imports.finale ? 'done' : ''}">2 <span>Gruppeneinteilung Finale</span></div><div class="step ${data.imports.zeitplan ? 'done' : ''}">3 <span>Zeitplan</span></div></div></section>`;
-  bind();
-}
-function settingsPage() {
-  const leadMinutes = Math.floor(data.alarmSettings.greaseLeadSeconds / 60);
-  const leadSeconds = data.alarmSettings.greaseLeadSeconds % 60;
-  app.innerHTML = `<div class="eyebrow">App-Verwaltung</div><h1 class="page-title">Einstellungen</h1><p class="page-intro">Verwalte die lokalen Daten, Uhrzeit und Warnungen für diesen Renntag.</p><section class="panel clock-panel"><div class="panel-head"><div><h2 class="panel-title">Test-Uhrzeit</h2><p class="settings-copy">Aktuell verwendet die App ${data.clock.testMode ? 'die vorgegebene Test-Uhrzeit' : 'die Uhrzeit des Rechners'}.</p></div><span class="clock-badge ${data.clock.testMode ? 'active' : ''}">${data.clock.testMode ? 'TEST AN' : 'RECHNER'}</span></div><div class="clock-controls"><label>Vorgegebene Uhrzeit<input id="test-time" type="time" value="${data.clock.testTime}"></label><button class="secondary-button" data-action="toggle-clock">${data.clock.testMode ? 'Test-Uhrzeit ausschalten' : 'Test-Uhrzeit einschalten'}</button></div><p class="current-clock">Verwendete Uhrzeit: <strong>${currentRaceTime()} Uhr</strong></p></section><section class="panel alarm-panel"><div class="panel-head"><div><h2 class="panel-title">Warnungen</h2><p class="settings-copy">Lege Alarmton, Vorlaufzeit und Zusatzalarm getrennt fest.</p></div><span class="clock-badge active">Alarm</span></div><div class="alarm-section tone-settings"><h3>1. Alarmton</h3><label class="tone-select-label">Tonquelle<select id="alarm-tone-mode"><option value="built-in" ${data.alarmSettings.toneMode === 'built-in' ? 'selected' : ''}>Vorhandene Sirene</option><option value="mp3" ${data.alarmSettings.toneMode === 'mp3' ? 'selected' : ''}>Eigene MP3-Datei</option></select></label><div class="mp3-controls"><button class="secondary-button" data-action="choose-mp3">MP3 auswählen</button><span>${data.alarmSettings.mp3Name || 'Keine eigene MP3 ausgewählt'}</span></div></div><div class="alarm-section alarm-setting"><h3>2. Hauptalarm</h3><strong>Reifen schmieren/Heizen</strong><span class="alarm-value">${leadMinutes} Min ${leadSeconds ? `${leadSeconds} Sek` : ''} vor dem Start</span><div class="alarm-adjustments"><button type="button" data-alarm-shift="grease" data-alarm-seconds="-300">- 5 Min</button><button type="button" data-alarm-shift="grease" data-alarm-seconds="-60">- 60 Sek</button><button type="button" data-alarm-shift="grease" data-alarm-seconds="60">+ 60 Sek</button><button type="button" data-alarm-shift="grease" data-alarm-seconds="300">+ 5 Min</button></div></div><div class="alarm-section extra-section"><div class="extra-alarm-row"><label class="check-setting"><input id="extra-alarm-enabled" type="checkbox" ${data.alarmSettings.extraEnabled ? 'checked' : ''}> <span>3. Zusatzalarm aktivieren</span></label><label class="extra-minutes-label">Minuten vor dem Start<input id="extra-alarm-minutes" type="number" min="1" max="180" step="1" value="${Math.floor(data.alarmSettings.extraLeadSeconds / 60)}"></label></div><label class="alarm-text-label">Hinweistext<input id="extra-alarm-text" maxlength="60" value="${data.alarmSettings.extraText}" placeholder="Maximal 60 Zeichen"><small>Maximal 60 Zeichen</small></label></div><div class="alarm-section volume-setting"><div><h3>4. Lautstärke</h3><label for="alarm-volume">Warnton-Lautstärke</label></div><input id="alarm-volume" type="range" min="0" max="100" value="${Math.round(data.alarmSettings.volume * 100)}"><output id="alarm-volume-value">${Math.round(data.alarmSettings.volume * 100)} %</output><button class="secondary-button" data-action="test-tone">${alarmTestActive ? 'Alarm stoppen' : 'Alarm testen'}</button></div></section><section class="panel weather-settings-panel"><div class="panel-head"><div><h2 class="panel-title">Wetter-Prognose</h2><p class="settings-copy">Zeigt Temperatur und Vorhersage im Dashboard an. Nutzt Open-Meteo (kostenlos, kein Konto nötig).</p></div><span class="clock-badge ${data.weatherSettings.enabled ? 'active' : ''}">${data.weatherSettings.enabled ? 'AN' : 'AUS'}</span></div><div class="weather-toggle-row"><button class="secondary-button" data-action="toggle-weather">${data.weatherSettings.enabled ? 'Wetter-Prognose deaktivieren' : 'Wetter-Prognose aktivieren'}</button></div>${data.weatherSettings.enabled ? `<div class="weather-location-row"><label>Ort oder Ortschaft<input id="weather-location-input" type="text" value="${data.weatherSettings.location}" placeholder="z. B. Rheda-Wiedenbrück"></label><button class="secondary-button" data-action="fetch-location">Ort suchen</button></div>${data.weatherSettings.locationName ? `<p class="weather-location-found">✓ ${data.weatherSettings.locationName} (${data.weatherSettings.lat?.toFixed(2)}, ${data.weatherSettings.lon?.toFixed(2)})</p>` : ''}` : ''}</section><section class="panel danger-panel"><h2 class="panel-title">Lokale Renntag-Daten löschen</h2><p class="page-intro">Löscht Renntag, Fahrer, Importe, Fahrer-Auswahl und Laufdaten von diesem Gerät. Das Reifen-Management bleibt erhalten: Reifensätze mit Lauf-Zählern, eigene Hersteller und Modelle, Reifen-Katalog und Einstellungen stehen für den nächsten Renntag weiter zur Verfügung.</p><button class="danger-button" data-action="clear-data">Alle Daten löschen</button></section>`;
-  document.querySelector('#test-time').onchange = event => { data.clock.testTime = event.target.value || '09:00'; data.clock.testTimeStartedAt = Date.now(); save(); if (data.clock.testMode) render(); };
-  document.querySelector('[data-action="toggle-clock"]').onclick = () => { data.clock.testMode = !data.clock.testMode; data.clock.testTimeStartedAt = Date.now(); save(); render(); toast(data.clock.testMode ? 'Test-Uhrzeit eingeschaltet.' : 'Rechner-Uhrzeit eingeschaltet.'); };
-  document.querySelectorAll('[data-alarm-shift]').forEach(button => button.onclick = () => { data.alarmSettings.greaseLeadSeconds = Math.max(60, data.alarmSettings.greaseLeadSeconds + Number(button.dataset.alarmSeconds)); save(); render(); });
-  document.querySelector('#extra-alarm-enabled').onchange = event => { data.alarmSettings.extraEnabled = event.target.checked; save(); };
-  document.querySelector('#extra-alarm-minutes').oninput = event => { data.alarmSettings.extraLeadSeconds = Math.max(60, Math.min(10800, Number(event.target.value || 1) * 60)); save(); };
-  document.querySelector('#extra-alarm-text').oninput = event => { data.alarmSettings.extraText = event.target.value.slice(0, 60); save(); };
-  document.querySelector('#alarm-tone-mode').onchange = event => { data.alarmSettings.toneMode = event.target.value; save(); };
-  document.querySelector('[data-action="choose-mp3"]').onclick = () => document.querySelector('#alarm-file-input').click();
-  document.querySelector('#alarm-volume').oninput = event => { data.alarmSettings.volume = Number(event.target.value) / 100; document.querySelector('#alarm-volume-value').textContent = `${event.target.value} %`; save(); };
-  document.querySelector('[data-action="test-tone"]').onclick = toggleAlarmTest;
-  document.querySelector('[data-action="clear-data"]').onclick = () => { if (!window.confirm('Wirklich alle lokalen Renntag-Daten löschen?\n\nDas Reifen-Management (Reifensätze, Lauf-Zähler, Katalog, Einstellungen) bleibt erhalten.')) return; const kept = Object.fromEntries(TYRE_DATA_KEYS.filter(key => data[key] !== undefined).map(key => [key, data[key]])); localStorage.setItem('mg-race-data', JSON.stringify({ ...emptyRaceData(), ...kept })); window.location.reload(); };
-  document.querySelector('[data-action="toggle-weather"]').onclick = () => { data.weatherSettings.enabled = !data.weatherSettings.enabled; save(); render(); };
-  if (data.weatherSettings.enabled) {
-    document.querySelector('[data-action="fetch-location"]').onclick = async () => {
-      const input = document.querySelector('#weather-location-input').value.trim();
-      if (!input) return toast('Bitte einen Ort eingeben.');
-      try {
-        toast('Ort wird gesucht …');
-        const result = await geocodeLocation(input);
-        data.weatherSettings = { ...data.weatherSettings, location: input, ...result };
-        data.weatherCache = null;
-        save();
-        fetchWeather(true);
-        render();
-        toast(`Ort gefunden: ${result.locationName}`);
-      } catch (err) { toast(`Ortssuche fehlgeschlagen: ${errorText(err)}`); }
-    };
-  }
 }
 let tyreFormOpen = false;
 let tyreFormMfr = '';
@@ -619,7 +545,11 @@ const TYRE_SURFACES = { asphalt: 'Asphalt', carpet: 'Teppich', both: 'Asphalt & 
 const surfaceLabel = surface => TYRE_SURFACES[surface] || TYRE_SURFACES.unknown;
 // Reifen-Dienst (tools/reifen-dienst.mjs): holt Katalog und Bestand von rc-kleinkram.de, weil der Browser das nicht direkt darf
 const TYRE_SERVICE = 'http://127.0.0.1:47811';
-const TYRE_SERVICE_MISSING = 'Reifen-Dienst läuft nicht. Bitte reifen-dienst-starten.cmd per Doppelklick starten.';
+const TYRE_SERVICE_MISSING = 'Der Reifen-Dienst auf dem PC läuft gerade nicht.';
+const TYRE_SERVICE_START = 'mg-reifen:start'; // von bestand-knopf-einrichten.cmd bei Windows angemeldet
+const canUseTyreService = /Windows/.test(navigator.userAgent);
+let tyreStockUpdating = '';   // Text waehrend der Abfrage
+let tyreStockProblem = '';    // '' | 'setup' | Fehlertext
 let tyreCatalogUpdating = false;
 const tyreStockRequests = {};
 // Katalog aus tyre-catalog.js oder, falls neuer, der zuletzt in der App aktualisierte Stand
@@ -642,11 +572,72 @@ async function tyreService(path, options) {
   if (!response.ok) throw new Error(body.error || `Reifen-Dienst meldet Fehler ${response.status}.`);
   return body;
 }
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function tyreServiceRunning() {
+  try { return (await fetch(`${TYRE_SERVICE}/status`, { signal: AbortSignal.timeout(1500) })).ok; } catch (error) { return false; }
+}
+// Startet den Reifen-Dienst bei Bedarf ueber Windows; false = nicht gestartet (nicht eingerichtet oder abgelehnt)
+async function ensureTyreService() {
+  if (await tyreServiceRunning()) return true;
+  window.location.href = TYRE_SERVICE_START;
+  for (const end = Date.now() + 20000; Date.now() < end;) {
+    await wait(700);
+    if (await tyreServiceRunning()) return true;
+  }
+  return false;
+}
+// Ein Knopf fuer alle Mengen: Dienst starten, Mengen holen, nur die Anzeige der Bestaende erneuern
+async function refreshAllStocks() {
+  if (tyreStockUpdating) return;
+  tyreStockProblem = '';
+  tyreStockUpdating = 'Einen Moment … Falls der Browser fragt, bitte auf „Öffnen“ klicken.';
+  drawStockPanel();
+  try {
+    if (!await ensureTyreService()) tyreStockProblem = 'setup';
+    else {
+      tyreStockUpdating = 'Mengen werden beim Händler abgefragt …';
+      drawStockPanel();
+      const { stocks, checkedAt } = await tyreService('/bestaende');
+      Object.assign(data.tyreStock, stocks);
+      // Eigene Reifen, die nicht mehr in der Haendler-Liste stehen, einzeln abfragen
+      const missing = [...new Set(data.tyres.map(tyre => catalogModel(tyre.mfr, tyre.articleNo)?.url).filter(url => url && !stocks[url]))];
+      const failed = (await Promise.allSettled(missing.map(fetchLiveStock))).filter(result => result.status === 'rejected').length;
+      data.tyreStockAt = checkedAt;
+      save();
+      toast(failed ? `Mengen aktualisiert. ${failed === 1 ? 'Ein eigener Reifen wurde' : `${failed} eigene Reifen wurden`} beim Händler nicht gefunden.` : 'Mengen beim Händler aktualisiert.');
+    }
+  } catch (error) {
+    tyreStockProblem = errorText(error);
+  }
+  tyreStockUpdating = '';
+  drawStockPanel();
+  drawStockCells();
+}
+function stockPanel() {
+  const at = [data.tyreStockAt, activeTyreCatalog().meta?.updatedAt].filter(Boolean).sort().pop();
+  const problem = tyreStockProblem === 'setup'
+    ? `<div class="stock-problem"><strong>Der Knopf muss auf diesem PC einmal eingerichtet werden:</strong><ol><li>Öffne den Ordner „Mega Godzilla Racing Manager“.</li><li>Doppelklicke auf „bestand-knopf-einrichten“.</li><li>Drücke hier noch einmal auf „Mengen aktualisieren“ und erlaube das Öffnen.</li></ol></div>`
+    : tyreStockProblem ? `<div class="stock-problem"><strong>Das hat nicht geklappt.</strong> ${esc(tyreStockProblem)} Die bisherigen Mengen bleiben erhalten.</div>` : '';
+  return `<div class="stock-head"><div><h2>Mengen beim Händler</h2><p>rc-kleinkram.de${at ? ` · Stand ${formatStamp(at)} Uhr` : ''}</p></div>${canUseTyreService ? `<button type="button" class="secondary-button" data-stock-refresh ${tyreStockUpdating ? 'disabled' : ''}>${tyreStockUpdating ? 'Bitte warten …' : '↻ Mengen aktualisieren'}</button>` : ''}</div>${tyreStockUpdating ? `<p role="status">${tyreStockUpdating}</p>` : ''}${canUseTyreService ? problem : '<p>Aktualisieren geht nur am PC. Mit „Sichern &amp; übertragen“ kommen die Mengen auf dieses Gerät.</p>'}`;
+}
+function drawStockPanel() {
+  const panel = document.querySelector('[data-stock-panel]');
+  if (!panel) return;
+  panel.innerHTML = stockPanel();
+  const button = panel.querySelector('[data-stock-refresh]');
+  if (button) button.onclick = refreshAllStocks;
+}
+function drawStockCells() {
+  document.querySelectorAll('[data-tyre-row-stock]').forEach(cell => {
+    cell.innerHTML = stockCell(knownStock(catalogModel(cell.dataset.tyreMfr, cell.dataset.tyreArticle)));
+  });
+}
 async function refreshTyreCatalog() {
   if (tyreCatalogUpdating) return;
   tyreCatalogUpdating = true;
   render();
   try {
+    if (!await ensureTyreService()) { tyreStockProblem = 'setup'; throw new Error(TYRE_SERVICE_MISSING); }
     const result = await tyreService('/katalog/aktualisieren', { method: 'POST' });
     data.tyreCatalog = result;
     tyreFormModelIdx = null;
@@ -748,7 +739,7 @@ function migrateTyreSets() {
 }
 const tyreById = id => data.tyres.find(tyre => String(tyre.id) === String(id)) || null;
 const tyreLabel = tyre => `#${tyre.tyreNo} · ${tyre.mfr} ${tyre.name}`;
-const runsLabel = runs => `${runs} Lauf${runs === 1 ? '' : 'e'}`;
+const runsLabel = runs => `${runs} ${runs === 1 ? 'Lauf' : 'Läufe'}`;
 const isWorn = tyre => data.tyreSettings.wearRuns > 0 && (tyre.runs || 0) >= data.tyreSettings.wearRuns;
 // Belag passt nicht: nur wenn Renntag und Reifen eindeutig Asphalt bzw. Teppich sind
 const surfaceMismatch = tyre => ['asphalt', 'carpet'].includes(data.renntag?.surface) && ['asphalt', 'carpet'].includes(tyre.surface) && tyre.surface !== data.renntag.surface;
@@ -805,7 +796,7 @@ function processTyreCounts() {
   if (!counted.length) return;
   save();
   toast(`Lauf beendet – Reifen gezählt (${counted.join(', ')}).`);
-  if (view === 'reifen') render();
+  if (view === 'reifen' && !tyreFormOpen) render();
 }
 // Reifen-Auswahl je Klasse im Dashboard (nur beim eigenen Fahrer): naechster offener Lauf der Klasse
 function tyrePickerMarkup(driver, run) {
@@ -822,7 +813,7 @@ function tyrePickerMarkup(driver, run) {
   const chips = available.map(tyre => {
     const classes = ['tyre-chip', String(tyre.id) === String(selectedId) ? 'selected' : '', isWorn(tyre) ? 'worn' : '', surfaceMismatch(tyre) ? 'mismatch' : ''].filter(Boolean).join(' ');
     const hints = [isWorn(tyre) ? 'Verschleiß-Grenze' : '', surfaceMismatch(tyre) ? `${surfaceLabel(tyre.surface)}-Reifen` : ''].filter(Boolean).join(' · ');
-    return `<button type="button" class="${classes}" data-pick-tyre="${tyre.id}" data-pick-run="${key}" data-pick-class="${run.cls}" title="${tyreLabel(tyre)}${hints ? ` – ${hints}` : ''}"><b>#${tyre.tyreNo}</b><span>${tyre.name}</span><small>${runsLabel(tyre.runs || 0)}${hints ? ` · ${hints}` : ''}</small></button>`;
+    return `<button type="button" class="${classes}" data-pick-tyre="${tyre.id}" data-pick-run="${esc(key)}" data-pick-class="${esc(run.cls)}" title="${tyreLabel(tyre)}${hints ? ` – ${hints}` : ''}"><b>#${tyre.tyreNo}</b><span>${tyre.name}</span><small>${runsLabel(tyre.runs || 0)}${hints ? ` · ${hints}` : ''}</small></button>`;
   }).join('');
   const used = tyresUsedInClass(run.cls).size;
   const limitWarning = data.tyreSettings.classLimit > 0 && used > data.tyreSettings.classLimit ? `<small class="tyre-pick-warn">Achtung: ${used} Reifensätze in ${run.cls} eingesetzt – erlaubt sind ${data.tyreSettings.classLimit}.</small>` : '';
@@ -864,7 +855,7 @@ function tyrePage() {
 
   const formHtml = tyreFormOpen ? `
     <div class="tyre-form-panel">
-      <h3 class="tyre-form-title">Neues Reifen-Paar erfassen</h3>
+      <h3 class="tyre-form-title">Neuen Reifensatz anlegen</h3>
       <div class="tyre-catalog-row"><p class="tyre-catalog-info">${catalogInfo()}</p><button class="text-button" data-action="tyre-refresh-catalog" ${tyreCatalogUpdating ? 'disabled' : ''}>${tyreCatalogUpdating ? 'Katalog wird aktualisiert … (ca. 30 Sekunden)' : '↻ Katalog aktualisieren'}</button></div>
       <div class="tyre-form-row tyre-form-row--4col">
         <div class="tyre-form-col">
@@ -909,57 +900,27 @@ function tyrePage() {
       </div>
     </div>` : '';
 
-  const tableRows = data.tyres.length ? data.tyres.map((t, i) => `
-    <tr class="${t.forRace ? 'tyre-row--active' : ''}">
-      <td class="tyre-check-cell"><label class="tyre-checkbox-wrap"><input type="checkbox" data-tyre-race="${i}" ${t.forRace ? 'checked' : ''}><span class="tyre-checkbox"></span></label></td>
-      <td class="tyre-cell-no"><input class="tyre-no-cell-input" type="text" maxlength="20" value="${t.tyreNo}" data-tyre-no="${i}" title="Reifen-Nr. (eindeutig je Satz)"></td>
-      <td class="tyre-cell-mfr">${t.mfr}</td>
-      <td class="tyre-cell-name">${t.name}</td>
-      <td class="tyre-cell-art">${t.articleNo}</td>
-      <td>${surfaceBadge(t.surface)}</td>
-      <td class="tyre-check-cell" title="Reifen mit Reifenkante"><label class="tyre-checkbox-wrap"><input type="checkbox" data-tyre-edge="${i}" ${t.edge ? 'checked' : ''} aria-label="Reifenkante"><span class="tyre-checkbox"></span></label></td>
-      <td class="tyre-cell-runs ${isWorn(t) ? 'tyre-cell-runs--worn' : ''}" title="${(t.history || []).length ? `Letzte Einsätze:\n${t.history.slice(0, 10).map(entry => `${formatStamp(entry.at)} – ${entry.text}`).join('\n')}` : 'Noch keine Einsätze'}"><b>${t.runs || 0}</b></td>
-      <td class="tyre-cell-stock" data-tyre-row-stock data-tyre-mfr="${t.mfr}" data-tyre-article="${t.articleNo}">${stockCell(knownStock(catalogModel(t.mfr, t.articleNo)))}</td>
-      <td><button class="tyre-delete-btn" data-tyre-delete="${i}" title="Löschen">✕</button></td>
-    </tr>`).join('') : `<tr><td colspan="10" class="tyre-empty">Noch keine Reifen erfasst. Klicke auf „+ Neu" um einen Reifen hinzuzufügen.</td></tr>`;
-
+  const card = (t, i) => `
+    <article class="tyre-card ${t.forRace ? 'is-active' : ''}">
+      <label class="big-check"><input type="checkbox" data-tyre-race="${i}" ${t.forRace ? 'checked' : ''}><span>Heute dabei</span></label>
+      <label class="tyre-no">Nr.<input type="text" maxlength="20" value="${esc(t.tyreNo)}" data-tyre-no="${i}" aria-label="Reifen-Nr."></label>
+      <div class="tyre-info"><strong>${esc(t.name)}</strong><span>${esc(t.mfr)} · Art. ${esc(t.articleNo)}</span><span>${surfaceBadge(t.surface)}</span></div>
+      <div class="tyre-runs ${isWorn(t) ? 'is-worn' : ''}"><b>${t.runs || 0}</b><span>${(t.runs || 0) === 1 ? 'Lauf' : 'Läufe'}${isWorn(t) ? ' · verschlissen' : ''}</span></div>
+      <label class="big-check"><input type="checkbox" data-tyre-edge="${i}" ${t.edge ? 'checked' : ''}><span>Reifenkante</span></label>
+      ${catalogModel(t.mfr, t.articleNo) ? `<div class="tyre-stock-cell"><small>Bestand Händler</small><div data-tyre-row-stock data-tyre-mfr="${esc(t.mfr)}" data-tyre-article="${esc(t.articleNo)}">${stockCell(knownStock(catalogModel(t.mfr, t.articleNo)))}</div></div>` : ''}
+      <button type="button" class="danger-link" data-tyre-delete="${i}">Löschen</button>
+      ${(t.history || []).length ? `<details class="tyre-history"><summary>Letzte Einsätze</summary><ul>${t.history.slice(0, 10).map(entry => `<li>${formatStamp(entry.at)} · ${esc(entry.text)}</li>`).join('')}</ul></details>` : ''}
+    </article>`;
   app.innerHTML = `
-    <div class="eyebrow">${data.renntag?.name || 'Reifen-Management'}</div>
-    <h1 class="page-title">Reifen-Management</h1>
-    <p class="page-intro">Verwalte deine Reifensätze – jede Zeile ist ein Satz mit eigener Reifen-Nr. und Lauf-Zähler. Hake an, welche Sätze dir am Renntag im Dashboard zur Auswahl stehen.</p>
-    <div class="tyre-toolbar">
-      <div class="tyre-toolbar-left">
-        <button class="primary-button" data-action="tyre-new">+ Neu</button>
-        ${raceCount ? `<span class="tyre-race-count">${raceCount} ${raceCount === 1 ? 'Satz' : 'Sätze'} für Renntag markiert</span>` : ''}
-      </div>
-    </div>
+    ${pageHead('Meine Reifen', 'Hake „Heute dabei“ an. Diese Sätze kannst du dann unter „Heute“ für deine Läufe auswählen.', tyreFormOpen ? '' : '<button type="button" class="primary-button" data-action="tyre-new">+ Reifen anlegen</button>')}
     ${formHtml}
-    <section class="panel tyre-panel">
-      <div class="panel-head">
-        <h2 class="panel-title">Meine Reifen</h2>
-        <span class="panel-note">${data.tyres.length} Eintrag${data.tyres.length !== 1 ? 'e' : ''}</span>
-      </div>
-      <div class="tyre-table-wrap">
-        <table class="tyre-table">
-          <thead><tr>
-            <th class="tyre-th-check" title="Für Renntag">✓</th>
-            <th>Reifen-Nr.</th><th>Hersteller</th><th>Bezeichnung</th><th>Art.-Nr.</th><th>Oberfläche</th><th class="tyre-th-edge" title="Häkchen setzen, wenn der Reifensatz eine Reifenkante hat">Reifenkante</th><th title="Gefahrene Läufe, wird nach jedem Lauf automatisch erhöht">Läufe</th><th>Bestand Händler</th><th></th>
-          </tr></thead>
-          <tbody>${tableRows}</tbody>
-        </table>
-      </div>
-    </section>
-    <section class="panel tyre-settings-panel">
-      <div class="panel-head"><h2 class="panel-title">Reifen-Einsatz</h2><span class="panel-note">Angehakte Sätze stehen im Dashboard zur Auswahl; nach jedem Lauf wird der Zähler automatisch erhöht.</span></div>
-      <div class="tyre-settings-row">
-        <label>Max. Reifensätze je Klasse und Renntag<input id="tyre-class-limit" type="number" min="0" max="20" value="${data.tyreSettings.classLimit}"><small>0 = keine Warnung (z. B. TOS-Reglement: 2)</small></label>
-        <label>Verschleiß-Warnung ab Läufen<input id="tyre-wear-runs" type="number" min="0" max="200" value="${data.tyreSettings.wearRuns}"><small>0 = keine Warnung</small></label>
-        <label>Belag am Renntag<select id="tyre-race-surface"><option value="">nicht festgelegt</option><option value="asphalt" ${data.renntag?.surface === 'asphalt' ? 'selected' : ''}>Asphalt</option><option value="carpet" ${data.renntag?.surface === 'carpet' ? 'selected' : ''}>Teppich</option></select><small>Hinweis bei Reifen für den anderen Belag</small></label>
-      </div>
-    </section>`;
+    <section class="panel stock-panel" data-stock-panel></section>
+    ${data.tyres.length ? `<p class="count-line">${data.tyres.length} ${data.tyres.length === 1 ? 'Satz' : 'Sätze'} · ${raceCount} heute dabei</p>${data.tyres.map(card).join('')}` : '<section class="panel empty-panel"><h2>Noch keine Reifen</h2><p>Lege deinen ersten Reifensatz an. Die App zählt danach die gefahrenen Läufe für dich mit.</p></section>'}
+    <p class="page-foot"><button type="button" class="text-button" data-view="settings">Verschleiß-Warnung und Limit einstellen</button></p>`;
 
   // --- Event Handler ---
-  document.querySelector('[data-action="tyre-new"]').onclick = () => { tyreFormOpen = !tyreFormOpen; tyreFormMfr = ''; tyreFormAddingMfr = false; tyreFormAddingModel = false; tyreFormEditingMfr = null; tyreFormEditingModel = null; render(); };
+  const newBtn = document.querySelector('[data-action="tyre-new"]');
+  if (newBtn) newBtn.onclick = () => { tyreFormOpen = !tyreFormOpen; tyreFormMfr = ''; tyreFormAddingMfr = false; tyreFormAddingModel = false; tyreFormEditingMfr = null; tyreFormEditingModel = null; render(); };
   const cancelBtn = document.querySelector('[data-action="tyre-cancel"]');
   if (cancelBtn) cancelBtn.onclick = () => { tyreFormOpen = false; tyreFormMfr = ''; tyreFormAddingMfr = false; tyreFormAddingModel = false; tyreFormEditingMfr = null; tyreFormEditingModel = null; render(); };
 
@@ -1025,6 +986,7 @@ function tyrePage() {
   const refreshCatalogBtn = document.querySelector('[data-action="tyre-refresh-catalog"]');
   if (refreshCatalogBtn) refreshCatalogBtn.onclick = refreshTyreCatalog;
   if (tyreFormOpen) showTyreStock(selectedModel);
+  drawStockPanel();
   refreshTableStock();
 
   // Modell bearbeiten (Edit-Button neben Dropdown)
@@ -1106,16 +1068,10 @@ function tyrePage() {
     if (data.tyres.some(other => other !== tyre && tyreNoKey(other.tyreNo) === tyreNoKey(value))) { el.value = tyre.tyreNo; return toast(`Reifen-Nr. ${value} ist schon vergeben.`); }
     tyre.tyreNo = value; save();
   });
-  const settingNumber = (selector, key, max) => { const input = document.querySelector(selector); if (input) input.onchange = () => { data.tyreSettings[key] = Math.max(0, Math.min(max, parseInt(input.value, 10) || 0)); save(); render(); }; };
-  settingNumber('#tyre-class-limit', 'classLimit', 20);
-  settingNumber('#tyre-wear-runs', 'wearRuns', 200);
-  const raceSurface = document.querySelector('#tyre-race-surface');
-  if (raceSurface) raceSurface.onchange = () => { if (!data.renntag) return toast('Bitte zuerst einen Renntag anlegen.'); data.renntag.surface = raceSurface.value; save(); render(); };
   document.querySelectorAll('[data-tyre-delete]').forEach(btn => btn.onclick = () => {
     if (!window.confirm(`„${data.tyres[Number(btn.dataset.tyreDelete)].name}" wirklich löschen?`)) return;
     data.tyres.splice(Number(btn.dataset.tyreDelete), 1); save(); render();
   });
-  bind();
 }
 // Speichert ein Laufergebnis beim Lauf aus der PDF-Kopfzeile; ohne passenden Zeitplan-Lauf beim gewaehlten Lauf (fallbackKey)
 function storeAnalysisResult(result, fileName, fallbackKey) {
@@ -1303,11 +1259,10 @@ function analysisPage() {
     return `<section class="panel analysis-panel"><h2 class="panel-title">${cls}</h2>${block('Vorläufe', heats)}${block('Finalläufe', finals)}${runs.length ? '' : '<p class="empty-state">Für diese Rennklasse ist noch kein Zeitplan importiert. Die Gruppen werden aus dem Zeitplan übernommen.</p>'}</section>`;
   };
   const chartSection = result ? `<section class="panel analysis-chart-panel"><div class="panel-head"><div><h2 class="panel-title">${result.cls} · ${groupLabel(result.group)}</h2><span class="panel-note">${result.raceType} ${result.raceNumber}</span></div><button class="text-button" data-view="analysis">Zurück zu den Importen</button></div>${analysisStarters(result, selection)}${analysisGraph(result)}</section>` : '';
-  const emptyState = !selectedDrivers.length ? '<p class="empty-state">Noch keine Fahrer im Dashboard ausgewählt. Wähle zuerst bis zu drei Fahrer aus.</p>' : '';
-  app.innerHTML = `<div class="eyebrow">${data.renntag.name}</div><h1 class="page-title">Renn-Analyse</h1><p class="page-intro">Pro Rennklasse deiner Dashboard-Fahrer findest du alle Gruppen und Läufe aus dem Zeitplan. Importiere je Lauf das Ergebnis-PDF und vergleiche die Rundenzeiten.</p>${chartSection || autoImportPanel()}${emptyState}${classes.map(classSection).join('')}`;
-  bind();
+  const emptyState = !selectedDrivers.length ? '<p class="empty-state">Noch keine Fahrer ausgewählt. <button type="button" class="secondary-button" data-view="fahrer">Fahrer auswählen</button></p>' : '';
+  app.innerHTML = `${pageHead('Analyse', 'Lade zu einem Lauf das Ergebnis-PDF und vergleiche die Rundenzeiten.')}${chartSection || autoImportPanel()}${emptyState}${classes.map(classSection).join('')}`;
   bindAutoImportPanel();
-  document.querySelectorAll('[data-analysis-view]').forEach(button => button.onclick = () => { view = `analysis-${button.dataset.analysisView}`; render(); });
+  document.querySelectorAll('[data-analysis-view]').forEach(button => button.onclick = () => { view = `analysis-${button.dataset.analysisView}`; render(); window.scrollTo(0, 0); });
   document.querySelectorAll('[data-analysis-driver]').forEach(input => input.onchange = () => { data.analysisSelections[activeKey] = [...document.querySelectorAll('[data-analysis-driver]:checked')].map(item => Number(item.dataset.analysisDriver)); save(); render(); });
   document.querySelectorAll('[data-analysis-select]').forEach(button => button.onclick = () => {
     const own = analysisOwnNames();
@@ -1357,115 +1312,59 @@ function analysisGraph(result) {
   const bestLegend = entries.map(({ driver, color, mine, best }) => `<div class="best-lap-entry${mine ? ' is-mine' : ''}"><span class="best-lap-swatch" style="background:${color}">★</span><span class="best-lap-name">${driver.name}</span><span class="best-lap-time">${best.value.toFixed(3)} s</span><span class="best-lap-round">Runde ${best.lap}</span></div>`).join('');
   return `<div class="analysis-chart-wrap"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Rundenzeitvergleich">${grid}<line x1="${pad.left}" x2="${pad.left}" y1="${pad.top}" y2="${height - pad.bottom}" class="chart-axis"/><line x1="${pad.left}" x2="${width - pad.right}" y1="${height - pad.bottom}" y2="${height - pad.bottom}" class="chart-axis"/>${lines}${xLabels}<text x="${width / 2}" y="${height - 1}" class="chart-label" text-anchor="middle">Runde</text><text x="14" y="18" class="chart-label">Rundenzeit</text></svg></div><div class="best-laps-legend"><span class="best-laps-title">★ Bestzeiten</span>${bestLegend}</div>`;
 }
-function dashboard() {
-  const selected = data.drivers.filter(driver => data.dashboardDrivers.map(String).includes(String(driver.id || driver.number)));
-  const next = data.races.find(race => race.status !== 'done');
-  const driverCards = selected.length ? selected.map(driver => `<div class="driver-row dashboard-driver"><div class="driver-details-row"><span class="avatar">${initials(driver.name)}</span><span class="driver-details"><strong>${driver.name}${String(driver.id || driver.number) === String(data.myDriverId) ? ' <span class="me-badge">Ich</span>' : ''}</strong><small>${(driver.classes || [driver.cls]).length} Rennklasse${(driver.classes || [driver.cls]).length === 1 ? '' : 'n'}</small></span></div><div class="driver-qualifications">${driverQualificationMarkup(driver)}</div></div>`).join('') : '<p class="empty-state">Noch keine Fahrer ausgewählt.</p>';
-  const uniqueClasses = [...new Set(selected.flatMap(d => d.classes || [d.cls]))];
-  const showPerDriver = selected.length > 1 && uniqueClasses.length > 1;
-  let summaryHtml;
-  if (showPerDriver) {
-    summaryHtml = selected.map(driver => {
-      const runs = driverSchedule(driver);
-      const nextRun = runs.find(r => scheduleState(r).className !== 'finished') || null;
-      const state = nextRun ? scheduleState(nextRun) : null;
-      const warning = nextRun ? warningForRun(nextRun) : null;
-      if (nextRun && warning) triggerWarning(nextRun, warning);
-      const wKey = nextRun && warning ? `${scheduleKey(nextRun)}|${warning.type}` : '';
-      const visWarn = warning && !dismissedWarnings.has(wKey) ? warning : null;
-      const shift = nextRun ? `<div class="tile-shifts"><button type="button" data-shift-run="${scheduleKey(nextRun)}" data-shift-minutes="-5">− 5 Min</button><button type="button" data-shift-run="${scheduleKey(nextRun)}" data-shift-minutes="-1">− 1 Min</button><button type="button" data-shift-run="${scheduleKey(nextRun)}" data-shift-minutes="1">+ 1 Min</button><button type="button" data-shift-run="${scheduleKey(nextRun)}" data-shift-minutes="5">+ 5 Min</button></div>` : '';
-      const warnBlock = visWarn ? `<div class="tile-warn-overlay" role="alertdialog"><span class="warning-kicker">ACHTUNG</span><strong>${visWarn.text}</strong><button type="button" data-dismiss-warning="${wKey}">Bestätigen · Enter</button></div>` : '';
-      return `<div class="driver-countdown-tile${visWarn ? ` warning-active ${visWarn.className}` : ''}"><div class="tile-head"><span class="avatar">${initials(driver.name)}</span><div class="tile-meta"><strong class="tile-name">${driver.name}</strong><small class="tile-class">${nextRun ? `${nextRun.cls} · ${isFinalGroup(nextRun.group) ? nextRun.group : `Gr. ${nextRun.group}`} · ${scheduleLabel(nextRun)}` : (driver.classes || [driver.cls]).join(', ')}</small></div></div><div class="tile-body"><strong class="tile-countdown">${state?.label || '–'}</strong><span class="tile-start">${nextRun ? `Start ${nextRun.start} Uhr` : runs.length ? 'Alle Läufe beendet' : 'Kein Zeitplan'}</span>${shift}${nextRun ? '' : phaseHintMarkup(finalPhaseHint([driver]))}</div>${warnBlock}</div>`;
-    }).join('');
-  } else {
-    const nextDriver = nextDriverRun(selected);
-    const nextSchedule = nextDriver?.run;
-    const nextRunState = nextSchedule ? scheduleState(nextSchedule) : null;
-    const nextWarning = nextSchedule ? warningForRun(nextSchedule) : null;
-    if (nextSchedule && nextWarning) triggerWarning(nextSchedule, nextWarning);
-    const nextRunTime = nextSchedule?.start || (data.schedule.length ? '--:--' : next?.time) || '--:--';
-    const warningKey = nextSchedule && nextWarning ? `${scheduleKey(nextSchedule)}|${nextWarning.type}` : '';
-    const visibleWarning = nextWarning && !dismissedWarnings.has(warningKey) ? nextWarning : null;
-    const phaseHint = nextDriver ? null : finalPhaseHint(selected);
-    const finishedAll = !nextDriver && selected.some(driver => driverSchedule(driver).length);
-    const nextRunDetails = nextDriver ? `${nextDriver.driver.name} · ${nextSchedule.cls} · ${groupLabel(nextSchedule.group)} · ${scheduleLabel(nextSchedule)}` : !selected.length ? 'Fahrer auswählen' : finishedAll ? 'Alle Läufe beendet' : 'Kein passender Zeitplan für die ausgewählten Fahrer';
-    const shiftButtons = nextSchedule ? `<div class="run-adjustments"><button type="button" data-shift-run="${scheduleKey(nextSchedule)}" data-shift-minutes="-5">- 5 Min</button><button type="button" data-shift-run="${scheduleKey(nextSchedule)}" data-shift-minutes="-1">- 60 Sek</button><button type="button" data-shift-run="${scheduleKey(nextSchedule)}" data-shift-minutes="1">+ 60 Sek</button><button type="button" data-shift-run="${scheduleKey(nextSchedule)}" data-shift-minutes="5">+ 5 Min</button></div>` : '';
-    const warningOverlay = visibleWarning ? `<div class="warning-overlay" role="alertdialog" aria-modal="true" aria-label="${visibleWarning.text}"><span class="warning-kicker">ACHTUNG</span><strong>${visibleWarning.text}</strong><span class="warning-help">Vorbereitung für ${nextSchedule.start} Uhr</span><button type="button" data-dismiss-warning="${warningKey}">Bestätigen · Enter</button></div>` : '';
-    summaryHtml = `<div class="countdown-stat ${visibleWarning ? `warning-active ${visibleWarning.className}` : ''}"><span class="stat-label">Nächster Lauf</span><div class="countdown-line"><strong class="countdown-time">${nextRunState?.label || 'Kein Countdown'}</strong><span class="next-start-time">Start ${nextRunTime} Uhr</span></div><div class="next-run-details">${nextRunDetails}</div>${phaseHintMarkup(phaseHint)}${warningOverlay}${shiftButtons}</div><div class="compact-stat"><span>Aktuelle Uhrzeit</span><strong>${currentRaceTime()}</strong><small>${data.clock.testMode ? 'Test' : 'Rechner'}</small></div><div class="compact-stat"><span>Im Dashboard</span><strong>${selected.length} / 3</strong><small>Fahrer aktiv</small></div>`;
-  }
-  const eventDetails = [data.renntag.place, data.renntag.organizer].filter(Boolean).join(' · ');
-  app.innerHTML = `<div class="eyebrow">${data.renntag.name} · ${data.renntag.date}</div><div class="hero-row"><div><h1 class="page-title">Renntag im Blick.</h1><p class="page-intro">Deine ausgewählten Fahrer und der aktuelle Rennfortschritt.</p></div><div class="section-actions"><span class="event-state"><i></i> Renntag aktiv</span><button class="secondary-button" data-view="edit">Renntag bearbeiten</button></div></div><div class="dashboard-summary${showPerDriver ? ' dashboard-summary--per-driver' : ''}">${summaryHtml}</div>${weatherWidget()}<section class="panel drivers-panel"><div class="panel-head"><h2 class="panel-title">Meine Fahrer</h2><button data-view="fahrer">Fahrer auswählen</button></div>${data.tyres.length && !myDriver() ? '<p class="tyre-pick-hint">Um Reifen einem Lauf zuzuordnen, lege unter <button type="button" class="tyre-pick-link" data-view="fahrer">Fahrer</button> fest, welcher Fahrer du bist.</p>' : ''}${driverCards}</section>`;
-  bind();
-  document.querySelectorAll('[data-pick-tyre]').forEach(button => button.onclick = () => selectTyreForRun(button.dataset.pickRun, Number(button.dataset.pickTyre), button.dataset.pickClass));
-}
-function driversPage() {
-  app.innerHTML = `<div class="eyebrow">${data.renntag.name}</div><h1 class="page-title">Fahrer auswählen.</h1><p class="page-intro">Aktiviere maximal drei Fahrer. Sie erscheinen anschließend vorne im Dashboard.</p><section class="panel me-panel"><div class="panel-head"><div><h2 class="panel-title">Das bin ich</h2><p class="settings-copy">Nur bei diesem Fahrer kannst du im Dashboard die eingesetzten Reifen wählen.</p></div></div><select id="my-driver"><option value="">— nicht festgelegt —</option>${[...data.drivers].sort((a, b) => a.name.localeCompare(b.name, 'de-DE')).map(driver => { const id = driver.id || String(driver.number); return `<option value="${id}" ${String(id) === String(data.myDriverId) ? 'selected' : ''}>${driver.name}</option>`; }).join('')}</select></section><section class="panel"><div class="panel-head"><h2 class="panel-title">Importierte Fahrer</h2><span class="selection-count">${data.dashboardDrivers.length} / 3 aktiv</span></div>${data.drivers.map(driver => { const id = driver.id || String(driver.number); const active = data.dashboardDrivers.map(String).includes(id); return `<button class="driver-select ${active ? 'selected' : ''}" data-driver="${id}"><span class="avatar">${initials(driver.name)}</span><span><strong>${driver.name}</strong></span><span class="check">${active ? '✓' : '+'}</span></button>`; }).join('')}</section>`;
-  document.querySelector('#my-driver').onchange = event => {
-    data.myDriverId = event.target.value || null;
-    const driver = myDriver();
-    if (driver && !data.dashboardDrivers.map(String).includes(String(data.myDriverId)) && data.dashboardDrivers.length < 3) data.dashboardDrivers.push(data.myDriverId);
-    save(); render();
-    toast(driver ? `${driver.name} ist als dein Fahrer festgelegt.` : 'Kein eigener Fahrer festgelegt.');
-  };
-  bind();
-}
-function toggleDriver(id) { const active = data.dashboardDrivers.map(String).includes(String(id)); if (active) data.dashboardDrivers = data.dashboardDrivers.filter(item => String(item) !== String(id)); else if (data.dashboardDrivers.length < 3) data.dashboardDrivers.push(id); else return toast('Maximal drei Fahrer können aktiviert werden.'); save(); render(); }
-function schedule() { const rows = data.schedule.map(entry => `<div class="race-row"><div class="race-time">${entry.start}</div><div><div class="race-name">${entry.cls} · ${groupLabel(entry.group)}</div><span class="race-meta">${entry.raceType} ${entry.raceNumber} · Ende ${entry.end} Uhr</span></div><span class="status">Geplant</span></div>`).join(''); app.innerHTML = `<div class="eyebrow">${data.renntag.name}</div><h1 class="page-title">Laufstatus</h1><p class="page-intro">Rennklasse, Gruppe, Lauf sowie Start- und Endzeit aus dem importierten Zeitplan.</p><section class="panel"><div class="panel-head"><h2 class="panel-title">Importierter Zeitplan</h2><span class="panel-note">${data.schedule.length} Einträge</span></div>${rows || '<p class="empty-state">Noch kein Zeitplan importiert.</p>'}</section>`; bind(); }
-function editPage() {
-  app.innerHTML = `<div class="eyebrow">Renntag bearbeiten</div><h1 class="page-title">Renntag frei<br>bearbeiten.</h1><p class="page-intro">Ändere Name, Datum und Veranstaltungsort jederzeit. Die Daten werden lokal gespeichert.</p><section class="panel edit-form"><label>Renntag / Veranstaltung<input id="race-name" value="${data.renntag.name}"></label><label>Datum<input id="race-date" value="${data.renntag.date}"></label><label>Veranstaltungsort<input id="race-place" value="${data.renntag.place || ''}" placeholder="z. B. Ems-Ring, Rheda-Wiedenbrück"></label><label>Veranstalter<input id="race-organizer" value="${data.renntag.organizer || ''}" placeholder="z. B. MCC Rheda-Wiedenbrück"></label><div><button class="primary-button" data-action="save-race">Änderungen speichern</button><button class="text-button" data-view="dashboard">Abbrechen</button></div></section>`;
-  document.querySelector('[data-action="save-race"]').onclick = () => { data.renntag.name = document.querySelector('#race-name').value.trim() || 'Neuer Renntag'; data.renntag.date = document.querySelector('#race-date').value.trim() || 'Datum offen'; data.renntag.place = document.querySelector('#race-place').value.trim(); data.renntag.organizer = document.querySelector('#race-organizer').value.trim(); save(); updateActiveEvent(); view = 'dashboard'; render(); toast('Renntag wurde gespeichert.'); };
-  bind();
-}
-function render() { const analysisView = view.startsWith('analysis-'); ({ start: startPage, import: importPage, dashboard, fahrer: driversPage, zeitplan: schedule, edit: editPage, settings: settingsPage, analysis: analysisPage, reifen: tyrePage }[analysisView ? 'analysis' : view] || startPage)(); updateActiveEvent(); }
 document.querySelector('#file-input').addEventListener('change', async event => {
-  const file = event.target.files[0];
-  if (!file) return;
-  const type = event.target.dataset.importType || 'vorlauf';
-  const analysisImport = event.target.dataset.analysisImport;
-  try {
-    toast('PDF wird gelesen ...');
-    const text = await extractPdfText(file);
-    if (analysisImport) {
-      const analysisResult = parseLapAnalysis(text);
-      if (!analysisResult.drivers.length) throw new Error('Keine Rundenzeiten erkannt.');
-      const targetKey = storeAnalysisResult(analysisResult, file.name, analysisImport);
-      save();
-      view = 'analysis';
-      render();
-      checkImportedNames(analysisResult.drivers.map(driver => driver.name));
-      toast(targetKey === analysisImport ? `${file.name} gespeichert.` : `${file.name} gehört zu ${analysisLabel(analysisResult)} und wurde dort gespeichert.`);
-      event.target.value = '';
-      delete event.target.dataset.analysisImport;
-      return;
+  const input = event.target;
+  const files = [...input.files];
+  const type = input.dataset.importType || 'vorlauf';
+  const analysisImport = input.dataset.analysisImport;
+  input.value = '';
+  delete input.dataset.analysisImport;
+  for (const file of files) {
+    try {
+      toast('PDF wird gelesen …');
+      const text = await extractPdfText(file);
+      if (analysisImport) importResultPdf(file, text, analysisImport); else importRacePdf(file, text, type);
+    } catch (error) {
+      toast(`${file.name}: ${errorText(error)}`, true);
     }
-    let importedCount = 0;
-    if (type === 'zeitplan') {
-      const imported = parseSchedule(text);
-      if (!imported.length) throw new Error('Keine Zeitplan-Einträge erkannt.');
-      const schedule = mergeSchedule(data.schedule, imported);
-      data.schedule = schedule;
-      data.races = schedule.map(entry => ({ time: entry.start, name: `${entry.cls} - ${entry.group}`, meta: `${entry.raceType} ${entry.raceNumber} · Ende ${entry.end}`, status: 'next' }));
-      data.imports.zeitplan = { fileName: file.name, importedAt: new Date().toISOString(), count: schedule.length };
-    } else {
-      const drivers = parseDrivers(text).map(driver => ({ ...driver, name: correctedName(driver.name) }));
-      if (!drivers.length) throw new Error('Keine Fahrergruppen erkannt.');
-      data.drivers = mergeImportedDrivers(data.drivers, drivers);
-      data.dashboardDrivers = data.dashboardDrivers.filter(id => data.drivers.some(driver => String(driver.id || driver.number) === String(id))).slice(0, 3);
-      data.imports[type] = { fileName: file.name, importedAt: new Date().toISOString(), count: drivers.length };
-      importedCount = drivers.length;
-    }
-    data.importiert = true;
-    save();
-    if (view !== 'dashboard') view = 'import';
-    render();
-    if (type !== 'zeitplan') checkImportedNames(data.drivers.map(driver => driver.name));
-    toast(type === 'zeitplan' ? `Zeitplan aus ${file.name} importiert (${scheduleSummary(data.schedule)}).` : `${importedCount} Fahrer aus ${file.name} importiert.`);
-  } catch (error) {
-    toast(`Import fehlgeschlagen: ${errorText(error)}`);
   }
-  event.target.value = '';
-  delete event.target.dataset.analysisImport;
 });
+function importResultPdf(file, text, fallbackKey) {
+  const result = parseLapAnalysis(text);
+  if (!result.drivers.length) throw new Error('Keine Rundenzeiten erkannt. Ist das ein Laufergebnis?');
+  const targetKey = storeAnalysisResult(result, file.name, fallbackKey);
+  save();
+  view = 'analysis';
+  render();
+  checkImportedNames(result.drivers.map(driver => driver.name));
+  toast(targetKey === fallbackKey ? `${file.name} gespeichert.` : `${file.name} gehört zu ${analysisLabel(result)} und wurde dort gespeichert.`);
+}
+// Erkennt am Inhalt, ob es ein Zeitplan oder eine Einteilung ist; wer das falsche Feld antippt, muss nicht neu anfangen
+function importRacePdf(file, text, wanted) {
+  const readSchedule = () => parseSchedule(text);
+  const readDrivers = () => parseDrivers(text).map(driver => ({ ...driver, name: correctedName(driver.name) }));
+  let runs = wanted === 'zeitplan' ? readSchedule() : [];
+  const drivers = runs.length ? [] : readDrivers();
+  if (!runs.length && !drivers.length) runs = readSchedule();
+  if (!runs.length && !drivers.length) throw new Error('Keine Fahrer und kein Zeitplan erkannt. Bitte prüfe, ob es die richtige Datei ist.');
+  const info = count => ({ fileName: file.name, importedAt: new Date().toISOString(), count });
+  if (runs.length) {
+    data.schedule = mergeSchedule(data.schedule, runs);
+    data.races = data.schedule.map(entry => ({ time: entry.start, name: `${entry.cls} - ${entry.group}`, meta: `${entry.raceType} ${entry.raceNumber} · Ende ${entry.end}`, status: 'next' }));
+    data.imports.zeitplan = info(data.schedule.length);
+  } else {
+    const kind = drivers.every(driver => isFinalGroup(driver.group)) ? 'finale' : drivers.some(driver => isFinalGroup(driver.group)) ? wanted : 'vorlauf';
+    data.drivers = mergeImportedDrivers(data.drivers, drivers);
+    data.dashboardDrivers = data.dashboardDrivers.filter(id => data.drivers.some(driver => idOf(driver) === String(id))).slice(0, 3);
+    data.imports[kind === 'zeitplan' ? 'vorlauf' : kind] = info(drivers.length);
+    rematchDrivers();
+  }
+  data.importiert = true;
+  save();
+  render();
+  if (drivers.length) checkImportedNames(data.drivers.map(driver => driver.name));
+  toast(runs.length ? `Zeitplan übernommen: ${scheduleSummary(data.schedule)}.` : `${drivers.length} Einträge aus der Einteilung übernommen.`);
+}
 document.querySelector('#alarm-file-input').addEventListener('change', event => {
   const file = event.target.files[0];
   if (!file) return;
@@ -1489,12 +1388,14 @@ document.addEventListener('keydown', event => {
   event.preventDefault();
   warningButton.click();
 });
+document.querySelector('#backup-input').addEventListener('change', readBackupFile);
 // Offline-Betrieb und dauerhafter Speicher (iPad/Safari loescht sonst ungenutzte Website-Daten)
 if (location.protocol.startsWith('http') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+if (!data.favoriteNames && data.drivers.length) { rememberNames(); save(); }
 render();
 fetchWeather();
 initFolderWatch();
-setInterval(() => { processTyreCounts(); if (view === 'dashboard') dashboard(); }, 1000);
+setInterval(tick, 1000);
 setInterval(() => fetchWeather(), 10 * 60 * 1000);
 document.addEventListener('click', event => { if (event.target.dataset.action === 'refresh-weather') { fetchWeather(true); toast('Wetter wird aktualisiert …'); } });

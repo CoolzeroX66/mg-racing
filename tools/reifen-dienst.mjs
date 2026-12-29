@@ -2,10 +2,11 @@
 // beim Haendler abfragt. Der Browser darf rc-kleinkram.de nicht direkt abrufen, dieser Dienst schon.
 // Start: Doppelklick auf reifen-dienst-starten.cmd (oder: node tools/reifen-dienst.mjs)
 import { createServer } from 'node:http';
-import { updateCatalog, loadStock, SHOP_HOST } from './reifenkatalog.mjs';
+import { updateCatalog, loadStock, loadAllStocks, SHOP_HOST } from './reifenkatalog.mjs';
 
 export const PORT = 47811;
 let running = null;
+let stocksRunning = null;
 
 function send(response, status, body) {
   response.writeHead(status, {
@@ -26,6 +27,10 @@ const server = createServer(async (request, response) => {
       // Laeuft bereits eine Aktualisierung, warten alle Anfragen auf dasselbe Ergebnis
       running ||= updateCatalog(line => console.log(line)).finally(() => { running = null; });
       return send(response, 200, await running);
+    }
+    if (url.pathname === '/bestaende') {
+      stocksRunning ||= loadAllStocks().finally(() => { stocksRunning = null; });
+      return send(response, 200, await stocksRunning);
     }
     if (url.pathname === '/bestand') {
       const productUrl = new URL(url.searchParams.get('url') || '');

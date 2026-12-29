@@ -3,10 +3,72 @@
 // stock: Bestand beim Haendler zum Zeitpunkt updatedAt
 const TYRE_CATALOG_META = {
   "source": "https://www.rc-kleinkram.de/kategorie/sortiert-nach-kategorien/reifen-felgen/1-10-tourenwagen/komplettraeder/hohlkammer/",
-  "updatedAt": "2026-09-30T09:24:17.422Z",
-  "count": 78
+  "updatedAt": "2026-12-29T12:41:43.724Z",
+  "count": 90
 };
 const TYRE_CATALOG = {
+  "Carson": [
+    {
+      "articleNo": "900195",
+      "name": "Reifen Satz für · V-Profil · Chrom Felge · 26mm",
+      "surface": "both",
+      "pieces": 4,
+      "url": "https://www.rc-kleinkram.de/detail/index/sArticle/63555/sCategory/2455",
+      "stock": {
+        "available": true,
+        "qty": 58,
+        "text": "58 Stück lagernd"
+      }
+    },
+    {
+      "articleNo": "900184",
+      "name": "Reifen Satz für · V-Profil · gold-weiße Felge · 26mm",
+      "surface": "both",
+      "pieces": 4,
+      "url": "https://www.rc-kleinkram.de/detail/index/sArticle/63553/sCategory/2455",
+      "stock": {
+        "available": true,
+        "qty": 129,
+        "text": "129 Stück lagernd"
+      }
+    },
+    {
+      "articleNo": "900194",
+      "name": "Reifen Satz für · V-Profil · neongrüne Felge · 26mm",
+      "surface": "both",
+      "pieces": 4,
+      "url": "https://www.rc-kleinkram.de/detail/index/sArticle/63554/sCategory/2455",
+      "stock": {
+        "available": true,
+        "qty": 106,
+        "text": "106 Stück lagernd"
+      }
+    },
+    {
+      "articleNo": "900183",
+      "name": "Reifen Satz für · V-Profil · schwarz-weiße Felge · 26mm",
+      "surface": "both",
+      "pieces": 4,
+      "url": "https://www.rc-kleinkram.de/detail/index/sArticle/63552/sCategory/2455",
+      "stock": {
+        "available": true,
+        "qty": 130,
+        "text": "130 Stück lagernd"
+      }
+    },
+    {
+      "articleNo": "900182",
+      "name": "Reifen Satz für · V-Profil · silber-schwarze Felge · 26mm",
+      "surface": "both",
+      "pieces": 4,
+      "url": "https://www.rc-kleinkram.de/detail/index/sArticle/63551/sCategory/2455",
+      "stock": {
+        "available": true,
+        "qty": 81,
+        "text": "81 Stück lagernd"
+      }
+    }
+  ],
   "Contact": [
     {
       "articleNo": "JR-32RY",
@@ -21,6 +83,18 @@ const TYRE_CATALOG = {
       }
     },
     {
+      "articleNo": "JR-36RY",
+      "name": "36RY Outdoor Spec",
+      "surface": "asphalt",
+      "pieces": 4,
+      "url": "https://www.rc-kleinkram.de/detail/index/sArticle/55627/sCategory/2455",
+      "stock": {
+        "available": true,
+        "qty": 2,
+        "text": "2 Stück lagernd"
+      }
+    },
+    {
       "articleNo": "JR-A30KS",
       "name": "A30 Indoor Spec",
       "surface": "carpet",
@@ -28,8 +102,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/products/05-con-jr-a30ks?c=2455",
       "stock": {
         "available": true,
-        "qty": 7,
-        "text": "7 Stück lagernd"
+        "qty": 6,
+        "text": "6 Stück lagernd"
       }
     }
   ],
@@ -42,8 +116,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/products/31-c-14753-28?c=2455",
       "stock": {
         "available": true,
-        "qty": 1,
-        "text": "1 Stück lagernd"
+        "qty": 3,
+        "text": "3 Stück lagernd"
       }
     },
     {
@@ -78,8 +152,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/products/31-c-14752-28?c=2455",
       "stock": {
         "available": true,
-        "qty": 5,
-        "text": "5 Stück lagernd"
+        "qty": 4,
+        "text": "4 Stück lagernd"
       }
     },
     {
@@ -90,8 +164,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/products/31-c-14752-32?c=2455",
       "stock": {
         "available": true,
-        "qty": 2,
-        "text": "2 Stück lagernd"
+        "qty": 1,
+        "text": "1 Stück lagernd"
       }
     },
     {
@@ -115,9 +189,9 @@ const TYRE_CATALOG = {
       "pieces": 4,
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/61367/sCategory/2455",
       "stock": {
-        "available": true,
-        "qty": 10,
-        "text": "10 Stück lagernd"
+        "available": false,
+        "qty": 0,
+        "text": "Nicht lagernd"
       }
     }
   ],
@@ -156,8 +230,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/51480/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 9,
-        "text": "9 Stück lagernd"
+        "qty": 2,
+        "text": "2 Stück lagernd"
       }
     },
     {
@@ -168,8 +242,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/51483/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 1,
-        "text": "1 Stück lagernd"
+        "qty": 2,
+        "text": "2 Stück lagernd"
       }
     },
     {
@@ -194,12 +268,24 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/products/43-h4738?c=2455",
       "stock": {
         "available": true,
-        "qty": 6,
-        "text": "6 Stück lagernd"
+        "qty": 4,
+        "text": "4 Stück lagernd"
       }
     }
   ],
   "HUDY": [
+    {
+      "articleNo": "MR660001",
+      "name": "/ MR660001 · C3-28 · 24mm · ETS",
+      "surface": "carpet",
+      "pieces": 4,
+      "url": "https://www.rc-kleinkram.de/detail/index/sArticle/63079/sCategory/2455",
+      "stock": {
+        "available": true,
+        "qty": 24,
+        "text": "24 Stück lagernd"
+      }
+    },
     {
       "articleNo": "803063",
       "name": "A1-28 · 24mm",
@@ -208,8 +294,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/56611/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 10,
-        "text": "10 Stück lagernd"
+        "qty": 14,
+        "text": "14 Stück lagernd"
       }
     },
     {
@@ -220,8 +306,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/products/01-803062?c=2455",
       "stock": {
         "available": true,
-        "qty": 18,
-        "text": "18 Stück lagernd"
+        "qty": 7,
+        "text": "7 Stück lagernd"
       }
     },
     {
@@ -232,8 +318,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/61462/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 30,
-        "text": "30 Stück lagernd"
+        "qty": 10,
+        "text": "10 Stück lagernd"
       }
     },
     {
@@ -244,8 +330,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/62674/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 18,
-        "text": "18 Stück lagernd"
+        "qty": 16,
+        "text": "16 Stück lagernd"
       }
     },
     {
@@ -256,8 +342,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/49954/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 12,
-        "text": "12 Stück lagernd"
+        "qty": 8,
+        "text": "8 Stück lagernd"
       }
     }
   ],
@@ -284,8 +370,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/47718/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 22,
-        "text": "22 Stück lagernd"
+        "qty": 18,
+        "text": "18 Stück lagernd"
       }
     }
   ],
@@ -298,8 +384,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/58866/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 86,
-        "text": "86 Stück lagernd"
+        "qty": 23,
+        "text": "23 Stück lagernd"
       }
     },
     {
@@ -309,9 +395,9 @@ const TYRE_CATALOG = {
       "pieces": 4,
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/58867/sCategory/2455",
       "stock": {
-        "available": false,
-        "qty": 0,
-        "text": "Nicht lagernd"
+        "available": true,
+        "qty": 46,
+        "text": "46 Stück lagernd"
       }
     },
     {
@@ -322,8 +408,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/52095/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 106,
-        "text": "106 Stück lagernd"
+        "qty": 102,
+        "text": "102 Stück lagernd"
       }
     }
   ],
@@ -336,8 +422,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/products/05-pf-10140-17?c=2455",
       "stock": {
         "available": true,
-        "qty": 27,
-        "text": "27 Stück lagernd"
+        "qty": 24,
+        "text": "24 Stück lagernd"
       }
     },
     {
@@ -348,8 +434,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/products/05-pf-10139-17?c=2455",
       "stock": {
         "available": true,
-        "qty": 31,
-        "text": "31 Stück lagernd"
+        "qty": 28,
+        "text": "28 Stück lagernd"
       }
     }
   ],
@@ -362,8 +448,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/56353/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 533,
-        "text": "533 Stück lagernd"
+        "qty": 183,
+        "text": "183 Stück lagernd"
       }
     },
     {
@@ -386,8 +472,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/50112/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 136,
-        "text": "136 Stück lagernd"
+        "qty": 443,
+        "text": "443 Stück lagernd"
       }
     },
     {
@@ -398,8 +484,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/50141/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 271,
-        "text": "271 Stück lagernd"
+        "qty": 260,
+        "text": "260 Stück lagernd"
       }
     },
     {
@@ -422,8 +508,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/products/12-210004?c=2455",
       "stock": {
         "available": true,
-        "qty": 550,
-        "text": "550 Stück lagernd"
+        "qty": 479,
+        "text": "479 Stück lagernd"
       }
     }
   ],
@@ -436,8 +522,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/54414/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 60,
-        "text": "60 Stück lagernd"
+        "qty": 85,
+        "text": "85 Stück lagernd"
       }
     }
   ],
@@ -476,12 +562,24 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/products/27-xg-rain?c=2455",
       "stock": {
         "available": true,
-        "qty": 3,
-        "text": "3 Stück lagernd"
+        "qty": 15,
+        "text": "15 Stück lagernd"
       }
     }
   ],
   "Sweep": [
+    {
+      "articleNo": "SQE-24PGL",
+      "name": "24 QTS",
+      "surface": "carpet",
+      "pieces": 4,
+      "url": "https://www.rc-kleinkram.de/products/37-sqe-24pgl?c=2455",
+      "stock": {
+        "available": true,
+        "qty": 35,
+        "text": "35 Stück lagernd"
+      }
+    },
     {
       "articleNo": "SSF-D32AWPG",
       "name": "für FWD / GT · Hankook · 32A",
@@ -490,8 +588,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/50395/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 12,
-        "text": "12 Stück lagernd"
+        "qty": 8,
+        "text": "8 Stück lagernd"
       }
     },
     {
@@ -502,8 +600,20 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/products/37-ssf-32cwpg?c=2455",
       "stock": {
         "available": true,
-        "qty": 4,
-        "text": "4 Stück lagernd"
+        "qty": 22,
+        "text": "22 Stück lagernd"
+      }
+    },
+    {
+      "articleNo": "SSF-34AWPG",
+      "name": "für FWD / GT · Hankook · 34A",
+      "surface": "asphalt",
+      "pieces": 4,
+      "url": "https://www.rc-kleinkram.de/products/37-ssf-34awpg?c=2455",
+      "stock": {
+        "available": true,
+        "qty": 26,
+        "text": "26 Stück lagernd"
       }
     },
     {
@@ -514,8 +624,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/products/37-ssf-36awpg?c=2455",
       "stock": {
         "available": true,
-        "qty": 5,
-        "text": "5 Stück lagernd"
+        "qty": 10,
+        "text": "10 Stück lagernd"
       }
     },
     {
@@ -526,8 +636,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/50394/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 3,
-        "text": "3 Stück lagernd"
+        "qty": 2,
+        "text": "2 Stück lagernd"
       }
     }
   ],
@@ -552,8 +662,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/51567/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 40,
-        "text": "40 Stück lagernd"
+        "qty": 10,
+        "text": "10 Stück lagernd"
       }
     }
   ],
@@ -595,6 +705,18 @@ const TYRE_CATALOG = {
       }
     },
     {
+      "articleNo": "TPG3404M-H",
+      "name": "34M Outdoor",
+      "surface": "asphalt",
+      "pieces": 4,
+      "url": "https://www.rc-kleinkram.de/detail/index/sArticle/53323/sCategory/2455",
+      "stock": {
+        "available": true,
+        "qty": 1,
+        "text": "1 Stück lagernd"
+      }
+    },
+    {
       "articleNo": "TPG3414-H",
       "name": "34R · 7 Speichen Felge",
       "surface": "unknown",
@@ -614,8 +736,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/56737/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 1,
-        "text": "1 Stück lagernd"
+        "qty": 5,
+        "text": "5 Stück lagernd"
       }
     },
     {
@@ -626,8 +748,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/49054/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 1,
-        "text": "1 Stück lagernd"
+        "qty": 4,
+        "text": "4 Stück lagernd"
       }
     },
     {
@@ -652,20 +774,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/61205/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 29,
-        "text": "29 Stück lagernd"
-      }
-    },
-    {
-      "articleNo": "TS01219-24X-RW",
-      "name": "24X",
-      "surface": "asphalt",
-      "pieces": 4,
-      "url": "https://www.rc-kleinkram.de/detail/index/sArticle/62559/sCategory/2455",
-      "stock": {
-        "available": true,
-        "qty": 4,
-        "text": "4 Stück lagernd"
+        "qty": 3,
+        "text": "3 Stück lagernd"
       }
     },
     {
@@ -676,8 +786,20 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/61204/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 34,
-        "text": "34 Stück lagernd"
+        "qty": 30,
+        "text": "30 Stück lagernd"
+      }
+    },
+    {
+      "articleNo": "TS01208-28XV-RW",
+      "name": "28XV",
+      "surface": "carpet",
+      "pieces": 4,
+      "url": "https://www.rc-kleinkram.de/detail/index/sArticle/63219/sCategory/2455",
+      "stock": {
+        "available": true,
+        "qty": 50,
+        "text": "50 Stück lagernd"
       }
     },
     {
@@ -688,8 +810,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/60264/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 46,
-        "text": "46 Stück lagernd"
+        "qty": 45,
+        "text": "45 Stück lagernd"
       }
     },
     {
@@ -726,8 +848,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/products/09-vt-v5-pg28cp?c=2455",
       "stock": {
         "available": true,
-        "qty": 47,
-        "text": "47 Stück lagernd"
+        "qty": 43,
+        "text": "43 Stück lagernd"
       }
     },
     {
@@ -738,8 +860,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/50820/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 44,
-        "text": "44 Stück lagernd"
+        "qty": 17,
+        "text": "17 Stück lagernd"
       }
     },
     {
@@ -762,8 +884,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/52093/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 42,
-        "text": "42 Stück lagernd"
+        "qty": 40,
+        "text": "40 Stück lagernd"
       }
     },
     {
@@ -774,8 +896,20 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/products/09-vt-v8t-pg36r?c=2455",
       "stock": {
         "available": true,
-        "qty": 20,
-        "text": "20 Stück lagernd"
+        "qty": 18,
+        "text": "18 Stück lagernd"
+      }
+    },
+    {
+      "articleNo": "V5T-PGHY",
+      "name": "Tough Hybrid In- und Outdoor",
+      "surface": "asphalt",
+      "pieces": 4,
+      "url": "https://www.rc-kleinkram.de/products/09-vt-v5t-pghy?c=2455",
+      "stock": {
+        "available": true,
+        "qty": 7,
+        "text": "7 Stück lagernd"
       }
     }
   ],
@@ -788,8 +922,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/55680/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 10,
-        "text": "10 Stück lagernd"
+        "qty": 9,
+        "text": "9 Stück lagernd"
       }
     }
   ],
@@ -801,9 +935,9 @@ const TYRE_CATALOG = {
       "pieces": 4,
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/56384/sCategory/2455",
       "stock": {
-        "available": false,
-        "qty": 0,
-        "text": "Nicht lagernd"
+        "available": true,
+        "qty": 2,
+        "text": "2 Stück lagernd"
       }
     },
     {
@@ -826,8 +960,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/47402/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 13,
-        "text": "13 Stück lagernd"
+        "qty": 11,
+        "text": "11 Stück lagernd"
       }
     },
     {
@@ -874,8 +1008,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/47400/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 13,
-        "text": "13 Stück lagernd"
+        "qty": 12,
+        "text": "12 Stück lagernd"
       }
     },
     {
@@ -927,6 +1061,18 @@ const TYRE_CATALOG = {
       }
     },
     {
+      "articleNo": "40320",
+      "name": "D36 V2",
+      "surface": "asphalt",
+      "pieces": 4,
+      "url": "https://www.rc-kleinkram.de/detail/index/sArticle/63250/sCategory/2455",
+      "stock": {
+        "available": true,
+        "qty": 1,
+        "text": "1 Stück lagernd"
+      }
+    },
+    {
       "articleNo": "40283",
       "name": "D40",
       "surface": "asphalt",
@@ -970,8 +1116,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/52961/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 9,
-        "text": "9 Stück lagernd"
+        "qty": 8,
+        "text": "8 Stück lagernd"
       }
     }
   ],
@@ -984,8 +1130,8 @@ const TYRE_CATALOG = {
       "url": "https://www.rc-kleinkram.de/detail/index/sArticle/57263/sCategory/2455",
       "stock": {
         "available": true,
-        "qty": 10,
-        "text": "10 Stück lagernd"
+        "qty": 4,
+        "text": "4 Stück lagernd"
       }
     }
   ]
