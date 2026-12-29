@@ -10,7 +10,7 @@ Die Datei `index.html` im Browser oeffnen. Es gibt keinen Build-Schritt. Alle Da
 
 Die App ist unter https://coolzerox66.github.io/mg-racing/ veroeffentlicht (oeffentliches Repo `CoolzeroX66/mg-racing`, enthaelt nur den Programmstand ohne Historie; dieses Repo bleibt privat).
 
-1. Die Adresse in Safari oeffnen, dann **Teilen > Zum Home-Bildschirm**. Die App startet danach ohne Safari-Leisten.
+1. Die Adresse in Safari oeffnen, dann **Teilen > Zum Home-Bildschirm**. Die App startet danach ohne Safari-Leisten. Ab dann immer ueber dieses Symbol starten: Safari und das Symbol haben getrennte Speicher.
 2. Einmal mit Internet oeffnen: App und PDF-Leser werden gespeichert, danach laeuft sie auch ohne Netz an der Strecke (Wetter braucht weiterhin Internet).
 3. Nach dem Start einmal auf den Bildschirm tippen: Erst dann darf iOS den Alarmton abspielen. Solange die App offen ist, bleibt der Bildschirm an (ab iPadOS 16.4), sonst kaemen die Countdown-Alarme bei gesperrtem iPad nicht.
 4. PDFs werden ueber **Mehr > PDFs einlesen** aus der Dateien-App, iCloud Drive oder einem Mail-Anhang (vorher in Dateien sichern) gewaehlt.
@@ -52,7 +52,7 @@ Unter "Meine Reifen" zeigt "Bestand Haendler" fuer jeden Katalog-Reifen den zule
 
 **Mengen aktualisieren**: Der Knopf auf der Seite "Reifen" holt alle Mengen auf einmal aus der Haendler-Liste und startet den Reifen-Dienst bei Bedarf selbst. Dafuer auf jedem PC einmal `bestand-knopf-einrichten.cmd` per Doppelklick ausfuehren (meldet den Startbefehl `mg-reifen:` fuer den angemeldeten Windows-Benutzer an; nach dem Verschieben des Ordners wiederholen). Auf dem iPad geht das nicht; dorthin kommen die Mengen ueber "Sichern & uebertragen".
 
-**Reifen-Dienst**: Der Browser darf rc-kleinkram.de nicht direkt abrufen. Dafuer gibt es einen kleinen lokalen Dienst (`tools/reifen-dienst.mjs`, nur von diesem PC erreichbar). Einmal per Doppelklick auf `reifen-dienst-starten.cmd` starten (benoetigt Node.js) und das Fenster offen lassen. Danach im Reifen-Formular auf **Katalog aktualisieren** klicken (dauert ca. 30 Sekunden): Der Dienst liest die Kategorie neu ein, schreibt `tyre-catalog.js` und die App uebernimmt den neuen Stand sofort. Laeuft der Dienst nicht, bleibt der letzte Katalog nutzbar und die App zeigt einen Hinweis. Die Hersteller kommen aus dem Hersteller-Filter des Shops; steht Asphalt/Teppich nicht im Titel, wird die Produktbeschreibung ausgewertet. Selbst angelegte Hersteller und Modelle sowie bereits erfasste Reifen bleiben beim Aktualisieren erhalten.
+**Reifen-Dienst**: Der Browser darf rc-kleinkram.de nicht direkt abrufen. Dafuer gibt es einen kleinen lokalen Dienst (`tools/reifen-dienst.mjs`, nur von diesem PC erreichbar). Er benoetigt Node.js und startet nach dem einmaligen Einrichten (siehe oben) von selbst; von Hand geht es weiterhin per Doppelklick auf `reifen-dienst-starten.cmd`. Das Fenster offen lassen, solange abgefragt wird. Neue Reifen des Haendlers kommen ueber **+ Reifen anlegen > Katalog aktualisieren** dazu (dauert ca. 30 Sekunden): Der Dienst liest die Kategorie neu ein, schreibt `tyre-catalog.js` und die App uebernimmt den neuen Stand sofort. Laeuft der Dienst nicht, bleibt der letzte Katalog nutzbar und die App zeigt einen Hinweis. Die Hersteller kommen aus dem Hersteller-Filter des Shops; steht Asphalt/Teppich nicht im Titel, wird die Produktbeschreibung ausgewertet. Selbst angelegte Hersteller und Modelle sowie bereits erfasste Reifen bleiben beim Aktualisieren erhalten.
 
 ## PDF-Import
 
